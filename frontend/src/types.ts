@@ -36,6 +36,24 @@ export interface NodesResponse {
   nodes: NodeStatus[]
 }
 
+export interface NodeEvent {
+  id: number
+  node_id: string | null
+  event_type: string
+  message: string | null
+  created_at: string
+}
+
+export interface NodeEventsResponse {
+  events: NodeEvent[]
+}
+
+export interface HistoryResponse {
+  node_id: string
+  granularity: string | null
+  snapshots: GpuSnapshot[]
+}
+
 export type DashboardMessage =
   | { type: 'snapshot'; nodes: NodeStatus[] }
   | { type: 'node_update'; node: NodeStatus | null }

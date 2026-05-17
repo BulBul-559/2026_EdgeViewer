@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { dashboardWsUrl, fetchNodes } from '../api'
-import type { DashboardMessage, NodeStatus } from '../types'
+import { dashboardWsUrl, fetchEvents, fetchHistory, fetchNodes } from '../api'
+import type { DashboardMessage, GpuSnapshot, NodeEvent, NodeStatus } from '../types'
 
 const TOKEN_KEY = 'edgeviewer.dashboardToken'
 
@@ -12,6 +12,13 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
   const lastMessageAt = ref<string | null>(null)
+  const events = ref<NodeEvent[]>([])
+  const eventsLoading = ref(false)
+  const historySnapshots = ref<GpuSnapshot[]>([])
+  const historyLoading = ref(false)
+  const historyError = ref<string | null>(null)
+  const historyGranularity = ref('1min')
+  const selectedHistoryNodeId = ref<string | null>(null)
   let ws: WebSocket | null = null
   let reconnectTimer: number | null = null
 
@@ -44,6 +51,38 @@ export const useDashboardStore = defineStore('dashboard', () => {
       error.value = err instanceof Error ? err.message : String(err)
     } finally {
       loading.value = false
+    }
+  }
+
+  async function loadEvents() {
+    eventsLoading.value = true
+    error.value = null
+    try {
+      const response = await fetchEvents(token.value)
+      events.value = response.events
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : String(err)
+    } finally {
+      eventsLoading.value = false
+    }
+  }
+
+  async function loadHistory() {
+    const nodeId = selectedHistoryNodeId.value ?? nodes.value[0]?.node_id
+    if (!nodeId) {
+      historyError.value = '请先连接一个节点'
+      return
+    }
+    selectedHistoryNodeId.value = nodeId
+    historyLoading.value = true
+    historyError.value = null
+    try {
+      const response = await fetchHistory(token.value, nodeId, historyGranularity.value)
+      historySnapshots.value = response.snapshots
+    } catch (err) {
+      historyError.value = err instanceof Error ? err.message : String(err)
+    } finally {
+      historyLoading.value = false
     }
   }
 
@@ -109,11 +148,20 @@ export const useDashboardStore = defineStore('dashboard', () => {
     loading,
     error,
     lastMessageAt,
+    events,
+    eventsLoading,
+    historySnapshots,
+    historyLoading,
+    historyError,
+    historyGranularity,
+    selectedHistoryNodeId,
     onlineNodes,
     totalGpus,
     busyGpus,
     setToken,
     load,
+    loadEvents,
+    loadHistory,
     connect,
     disconnect,
     reconnectWithToken
