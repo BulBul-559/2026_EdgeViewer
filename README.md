@@ -32,6 +32,13 @@ uv run edgeviewer center \
   --edge-token dev-edge-token
 ```
 
+也可以使用配置文件启动：
+
+```bash
+cp configs/center.yaml.example configs/center.yaml
+uv run edgeviewer center --config configs/center.yaml
+```
+
 另开一个终端启动 edge：
 
 ```bash
@@ -39,6 +46,13 @@ uv run edgeviewer edge \
   --server-url ws://127.0.0.1:8000/ws/edge \
   --edge-token dev-edge-token \
   --node-name local-8x4090
+```
+
+edge 也支持配置文件：
+
+```bash
+cp configs/edge.yaml.example configs/edge.yaml
+uv run edgeviewer edge --config configs/edge.yaml
 ```
 
 启动前端开发服务：
@@ -88,8 +102,12 @@ CLI 参数也可以通过环境变量提供：
 ## 当前能力
 
 - center 使用 SQLite 保存节点、GPU 最新状态、GPU 历史快照和节点事件。
-- edge 每 5 秒上报一次 GPU 基本信息，包括利用率、显存、温度、功耗和运行进程数量。
-- 看板按 `空闲`、`图形占用`、`计算中` 三档显示 GPU 状态。
+- edge 每 5 秒采集一次 GPU 状态，并缓存到本地 SQLite。
+- 有看板窗口在线时，center 会通知 edge 切换到 5 秒详细上报。
+- 没有看板窗口在线时，edge 切换到 30 秒保活上报，减少通信压力。
+- 历史曲线由 center 主动向在线 edge 拉取，支持 `1min`、`10min`、`30min`、`1h` 和 `full` 粒度。
+- edge 本地日志默认写入 `logs/edge.log`，用于排查断线重连、NVML 和历史同步问题。
+- 看板显示 `空闲` 和 `计算中` 两种状态；只有 Xorg/gdm 等图形常驻进程时仍视为空闲。
 - edge 只上报轻量进程摘要：按用户聚合后的显存占用和 GPU 占用，不上传 PID、命令行或完整进程列表。
 - 默认保留最近 7 天 GPU 快照。
 - 节点使用 `node_id` 稳定识别。
@@ -102,3 +120,28 @@ CLI 参数也可以通过环境变量提供：
 - 当前版本不提交任务、不执行命令、不杀进程。
 - 公网 HTTPS/WSS、宝塔面板和 Nginx 配置不在代码内处理，部署时在外层完成。
 - 下一阶段可以在现有 center/edge 协议上增加任务队列和调度能力。
+
+## systemd 模板
+
+仓库提供两个模板：
+
+- `deploy/systemd/edgeviewer-center.service`
+- `deploy/systemd/edgeviewer-edge.service`
+
+建议部署时把项目放到 `/opt/EdgeViewer`，把配置放到 `/etc/edgeviewer/`：
+
+```bash
+sudo mkdir -p /etc/edgeviewer
+sudo cp configs/center.yaml.example /etc/edgeviewer/center.yaml
+sudo cp configs/edge.yaml.example /etc/edgeviewer/edge.yaml
+```
+
+按实际路径、用户和 token 修改配置后，再安装服务：
+
+```bash
+sudo cp deploy/systemd/edgeviewer-center.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now edgeviewer-center
+```
+
+edge 机器同理安装 `edgeviewer-edge.service`。

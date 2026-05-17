@@ -1,0 +1,10 @@
+server_url: ws://127.0.0.1:8000/ws/edge
+edge_token: dev-edge-token
+node_id:
+node_name: local-gpu-node
+collection_interval_seconds: 5
+active_interval_seconds: 5
+keepalive_interval_seconds: 30
+cache_path: data/edge-cache.db
+cache_retention_days: 7
+log_path: logs/edge.log

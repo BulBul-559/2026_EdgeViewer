@@ -1,0 +1,8 @@
+host: 0.0.0.0
+port: 8000
+db_path: data/edgeviewer.db
+dashboard_token: dev-dashboard-token
+edge_token: dev-edge-token
+retention_days: 7
+offline_timeout_seconds: 90
+frontend_dist: frontend/dist
