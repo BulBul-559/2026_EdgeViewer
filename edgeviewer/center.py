@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -58,7 +57,28 @@ class EdgeConnections:
 
 def create_app(settings: CenterSettings | None = None) -> FastAPI:
     settings = settings or CenterSettings.from_env()
-    app = FastAPI(title="EdgeViewer Center", version="0.1.0")
+    db = EdgeViewerDB(settings.db_path)
+    dashboards = DashboardConnections()
+    edges = EdgeConnections()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await db.init()
+        await db.cleanup_old_snapshots(settings.retention_days)
+        app.state.background_tasks = [
+            asyncio.create_task(_offline_monitor(db, dashboards, settings.offline_timeout_seconds)),
+            asyncio.create_task(_retention_monitor(db, settings.retention_days)),
+        ]
+        try:
+            yield
+        finally:
+            for task in app.state.background_tasks:
+                task.cancel()
+            for task in app.state.background_tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    app = FastAPI(title="EdgeViewer Center", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -67,54 +87,33 @@ def create_app(settings: CenterSettings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    db = EdgeViewerDB(settings.db_path)
-    dashboards = DashboardConnections()
-    edges = EdgeConnections()
     app.state.db = db
     app.state.settings = settings
     app.state.dashboards = dashboards
     app.state.edges = edges
     app.state.background_tasks = []
 
-    def dashboard_auth(authorization: str | None = None) -> None:
+    def dashboard_auth(authorization: str | None = Header(default=None)) -> None:
         require_bearer_token(settings.dashboard_token, authorization)
-
-    @app.on_event("startup")
-    async def on_startup() -> None:
-        await db.init()
-        await db.cleanup_old_snapshots(settings.retention_days)
-        app.state.background_tasks = [
-            asyncio.create_task(_offline_monitor(db, dashboards, settings.offline_timeout_seconds)),
-            asyncio.create_task(_retention_monitor(db, settings.retention_days)),
-        ]
-
-    @app.on_event("shutdown")
-    async def on_shutdown() -> None:
-        for task in app.state.background_tasks:
-            task.cancel()
-        for task in app.state.background_tasks:
-            with suppress(asyncio.CancelledError):
-                await task
 
     @app.get("/api/health")
     async def health() -> dict:
         return {"ok": True}
 
-    @app.get("/api/nodes", response_model=NodesResponse)
-    async def get_nodes(_: Annotated[None, Depends(dashboard_auth)]) -> dict:
+    @app.get("/api/nodes", response_model=NodesResponse, dependencies=[Depends(dashboard_auth)])
+    async def get_nodes() -> dict:
         return {"nodes": await db.get_nodes()}
 
-    @app.get("/api/nodes/{node_id}")
-    async def get_node(node_id: str, _: Annotated[None, Depends(dashboard_auth)]) -> dict:
+    @app.get("/api/nodes/{node_id}", dependencies=[Depends(dashboard_auth)])
+    async def get_node(node_id: str) -> dict:
         node = await db.get_node(node_id)
         if node is None:
             raise HTTPException(status_code=404, detail="Node not found")
         return node
 
-    @app.get("/api/nodes/{node_id}/history", response_model=HistoryResponse)
+    @app.get("/api/nodes/{node_id}/history", response_model=HistoryResponse, dependencies=[Depends(dashboard_auth)])
     async def get_node_history(
         node_id: str,
-        _: Annotated[None, Depends(dashboard_auth)],
         since: datetime | None = Query(default=None),
         limit: int = Query(default=1000, ge=1, le=20000),
     ) -> dict:
@@ -171,8 +170,9 @@ def create_app(settings: CenterSettings | None = None) -> FastAPI:
                 await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         finally:
             if node_id is not None:
+                was_current = edges.is_current(node_id, websocket)
                 edges.discard(node_id, websocket)
-                if not edges.is_current(node_id, websocket):
+                if was_current:
                     changed = await db.mark_node_offline(node_id)
                     if changed:
                         await db.record_event(node_id, "edge_disconnected", "Edge websocket disconnected")
