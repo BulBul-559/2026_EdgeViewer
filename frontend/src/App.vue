@@ -7,7 +7,7 @@ import type { GpuSnapshot } from './types'
 
 const store = useDashboardStore()
 
-const lastMessage = computed(() => (store.lastMessageAt ? new Date(store.lastMessageAt).toLocaleTimeString() : 'No data'))
+const lastMessage = computed(() => (store.lastMessageAt ? new Date(store.lastMessageAt).toLocaleTimeString() : '暂无数据'))
 
 function memoryPercent(gpu: GpuSnapshot) {
   if (gpu.memory_total_mb === 0) return 0
@@ -16,12 +16,12 @@ function memoryPercent(gpu: GpuSnapshot) {
 
 function gpuState(gpu: GpuSnapshot) {
   const util = gpu.utilization_gpu_percent ?? 0
-  if (gpu.running_process_count > 0 || util > 5) return 'Busy'
-  return 'Idle'
+  if (gpu.running_process_count > 0 || util > 5) return '繁忙'
+  return '空闲'
 }
 
 function gpuStateType(gpu: GpuSnapshot) {
-  return gpuState(gpu) === 'Busy' ? 'warning' : 'success'
+  return gpuState(gpu) === '繁忙' ? 'warning' : 'success'
 }
 
 function formatMemory(mb: number) {
@@ -43,23 +43,23 @@ onMounted(async () => {
           <n-icon :component="Activity" size="26" />
           <div>
             <h1>EdgeViewer</h1>
-            <p>{{ store.onlineNodes }} online nodes · {{ store.busyGpus }}/{{ store.totalGpus }} GPUs busy</p>
+            <p>{{ store.onlineNodes }} 台节点在线 · {{ store.busyGpus }}/{{ store.totalGpus }} 张 GPU 繁忙</p>
           </div>
         </div>
 
         <div class="toolbar">
           <n-tag :type="store.connected ? 'success' : 'error'" round>
-            {{ store.connected ? 'Live' : 'Offline' }}
+            {{ store.connected ? '实时连接' : '已断开' }}
           </n-tag>
           <n-input
             v-model:value="store.token"
             class="token-input"
             type="password"
             show-password-on="mousedown"
-            placeholder="Dashboard token"
+            placeholder="看板访问令牌"
             @change="store.setToken"
           />
-          <n-button :loading="store.loading" secondary circle title="Refresh" @click="store.reconnectWithToken">
+          <n-button :loading="store.loading" secondary circle title="刷新" @click="store.reconnectWithToken">
             <template #icon>
               <n-icon :component="RefreshCw" />
             </template>
@@ -73,24 +73,24 @@ onMounted(async () => {
 
       <section class="summary-grid">
         <div class="metric">
-          <span>Nodes</span>
+          <span>节点</span>
           <strong>{{ store.onlineNodes }}/{{ store.nodes.length }}</strong>
         </div>
         <div class="metric">
-          <span>GPUs</span>
+          <span>GPU</span>
           <strong>{{ store.totalGpus }}</strong>
         </div>
         <div class="metric">
-          <span>Busy</span>
+          <span>繁忙</span>
           <strong>{{ store.busyGpus }}</strong>
         </div>
         <div class="metric">
-          <span>Last update</span>
+          <span>最近更新</span>
           <strong>{{ lastMessage }}</strong>
         </div>
       </section>
 
-      <n-empty v-if="store.nodes.length === 0 && !store.loading" description="No nodes connected" />
+      <n-empty v-if="store.nodes.length === 0 && !store.loading" description="暂无节点连接" />
 
       <section class="node-list">
         <n-card v-for="node in store.nodes" :key="node.node_id" class="node-card" :bordered="false">
@@ -100,10 +100,10 @@ onMounted(async () => {
                 <n-icon :component="Server" />
                 <div>
                   <h2>{{ node.node_name }}</h2>
-                  <p>{{ node.hostname }} · {{ node.gpu_count }} GPUs · agent {{ node.agent_version }}</p>
+                  <p>{{ node.hostname }} · {{ node.gpu_count }} 张 GPU · agent {{ node.agent_version }}</p>
                 </div>
               </div>
-              <n-tag :type="node.online ? 'success' : 'error'" round>{{ node.online ? 'Online' : 'Offline' }}</n-tag>
+              <n-tag :type="node.online ? 'success' : 'error'" round>{{ node.online ? '在线' : '离线' }}</n-tag>
             </div>
           </template>
 
@@ -120,7 +120,7 @@ onMounted(async () => {
 
                 <div class="gpu-meter">
                   <div>
-                    <span>Utilization</span>
+                    <span>利用率</span>
                     <b>{{ gpu.utilization_gpu_percent ?? 0 }}%</b>
                   </div>
                   <n-progress
@@ -136,7 +136,7 @@ onMounted(async () => {
 
                 <div class="gpu-meter">
                   <div>
-                    <span>Memory</span>
+                    <span>显存</span>
                     <b>{{ formatMemory(gpu.memory_used_mb) }} / {{ formatMemory(gpu.memory_total_mb) }}</b>
                   </div>
                   <n-progress
@@ -159,7 +159,7 @@ onMounted(async () => {
                     <n-icon :component="Zap" />
                     {{ gpu.power_w ?? '-' }} W
                   </span>
-                  <span>{{ gpu.running_process_count }} procs</span>
+                  <span>{{ gpu.running_process_count }} 进程</span>
                 </div>
               </div>
             </n-gi>

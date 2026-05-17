@@ -11,7 +11,7 @@ export async function fetchNodes(token: string): Promise<NodesResponse> {
     headers: authHeaders(token)
   })
   if (!response.ok) {
-    throw new Error(`Failed to load nodes: ${response.status}`)
+    throw new Error(`加载节点失败：${response.status}`)
   }
   return response.json()
 }

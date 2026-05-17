@@ -45,7 +45,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
   function connect() {
     disconnect()
     if (!token.value) {
-      error.value = 'Missing dashboard token'
+      error.value = '缺少看板访问令牌'
       return
     }
     ws = new WebSocket(dashboardWsUrl(token.value))
@@ -58,7 +58,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
       reconnectTimer = window.setTimeout(connect, 3000)
     }
     ws.onerror = () => {
-      error.value = 'Dashboard websocket disconnected'
+      error.value = '看板实时连接已断开'
     }
     ws.onmessage = (event) => {
       lastMessageAt.value = new Date().toISOString()
