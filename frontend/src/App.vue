@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Activity, RefreshCw, Server, Thermometer, Zap } from '@vicons/lucide'
+import { Activity, RefreshCw, Server, Thermometer, Zap } from '@lucide/vue'
 import { darkTheme, NButton, NCard, NConfigProvider, NEmpty, NGrid, NGi, NIcon, NInput, NProgress, NTag } from 'naive-ui'
 import { computed, onMounted } from 'vue'
 import { useDashboardStore } from './stores/dashboard'
