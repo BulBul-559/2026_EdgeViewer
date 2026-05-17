@@ -21,6 +21,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const selectedHistoryNodeId = ref<string | null>(null)
   let ws: WebSocket | null = null
   let reconnectTimer: number | null = null
+  let heartbeatTimer: number | null = null
 
   const onlineNodes = computed(() => nodes.value.filter((node) => node.online).length)
   const totalGpus = computed(() => nodes.value.reduce((sum, node) => sum + node.gpus.length, 0))
@@ -96,9 +97,15 @@ export const useDashboardStore = defineStore('dashboard', () => {
     ws.onopen = () => {
       connected.value = true
       error.value = null
+      heartbeatTimer = window.setInterval(() => {
+        if (ws?.readyState === WebSocket.OPEN) {
+          ws.send('ping')
+        }
+      }, 10000)
     }
     ws.onclose = () => {
       connected.value = false
+      clearHeartbeat()
       reconnectTimer = window.setTimeout(connect, 3000)
     }
     ws.onerror = () => {
@@ -127,12 +134,20 @@ export const useDashboardStore = defineStore('dashboard', () => {
       window.clearTimeout(reconnectTimer)
       reconnectTimer = null
     }
+    clearHeartbeat()
     if (ws !== null) {
       ws.onclose = null
       ws.close()
       ws = null
     }
     connected.value = false
+  }
+
+  function clearHeartbeat() {
+    if (heartbeatTimer !== null) {
+      window.clearInterval(heartbeatTimer)
+      heartbeatTimer = null
+    }
   }
 
   async function reconnectWithToken() {

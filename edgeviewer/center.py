@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta
@@ -31,19 +32,23 @@ from edgeviewer.schemas import (
 
 class DashboardConnections:
     def __init__(self, on_count_changed=None) -> None:
-        self._connections: set[WebSocket] = set()
+        self._connections: dict[WebSocket, float] = {}
         self._on_count_changed = on_count_changed
 
     async def connect(self, websocket: WebSocket) -> None:
         await websocket.accept()
-        self._connections.add(websocket)
+        self._connections[websocket] = time.monotonic()
         await self._emit_count_changed()
 
     async def disconnect(self, websocket: WebSocket) -> None:
         old_count = self.count
-        self._connections.discard(websocket)
+        self._connections.pop(websocket, None)
         if self.count != old_count:
             await self._emit_count_changed()
+
+    def mark_seen(self, websocket: WebSocket) -> None:
+        if websocket in self._connections:
+            self._connections[websocket] = time.monotonic()
 
     @property
     def count(self) -> int:
@@ -61,6 +66,18 @@ class DashboardConnections:
             except Exception:
                 disconnected.append(websocket)
         for websocket in disconnected:
+            await self.disconnect(websocket)
+
+    async def prune_stale(self, stale_after_seconds: float) -> None:
+        now = time.monotonic()
+        stale = [
+            websocket
+            for websocket, last_seen in list(self._connections.items())
+            if now - last_seen > stale_after_seconds
+        ]
+        for websocket in stale:
+            with suppress(Exception):
+                await websocket.close()
             await self.disconnect(websocket)
 
 
@@ -129,7 +146,7 @@ def create_app(settings: CenterSettings | None = None) -> FastAPI:
 
     async def dashboard_count_changed(count: int) -> None:
         await edges.set_mode_for_all(active=count > 0)
-        await db.record_event(None, "dashboard_activity", f"{count} active dashboard window(s)")
+        await db.record_event(None, "dashboard_activity", f"{count} 个活跃看板窗口")
 
     dashboards = DashboardConnections(on_count_changed=dashboard_count_changed)
 
@@ -139,6 +156,7 @@ def create_app(settings: CenterSettings | None = None) -> FastAPI:
         await db.cleanup_old_snapshots(settings.retention_days)
         app.state.background_tasks = [
             asyncio.create_task(_offline_monitor(db, dashboards, settings.offline_timeout_seconds)),
+            asyncio.create_task(_dashboard_monitor(dashboards)),
             asyncio.create_task(_retention_monitor(db, settings.retention_days)),
         ]
         try:
@@ -226,6 +244,7 @@ def create_app(settings: CenterSettings | None = None) -> FastAPI:
             await websocket.send_json({"type": "snapshot", "nodes": await db.get_nodes()})
             while True:
                 await websocket.receive_text()
+                dashboards.mark_seen(websocket)
         except WebSocketDisconnect:
             await dashboards.disconnect(websocket)
         except Exception:
@@ -245,7 +264,7 @@ def create_app(settings: CenterSettings | None = None) -> FastAPI:
             node_id = node.node_id
             edges.set(node_id, websocket)
             await db.upsert_node_registration(node)
-            await db.record_event(node_id, "edge_connected", f"{node.node_name} connected")
+            await db.record_event(node_id, "edge_connected", f"{node.node_name} 已连接")
             await dashboards.broadcast({"type": "node_update", "node": await db.get_node(node_id)})
             await edges.send(node_id, {"type": "set_mode", "mode": "active" if dashboards.count > 0 else "idle"})
 
@@ -295,7 +314,7 @@ def create_app(settings: CenterSettings | None = None) -> FastAPI:
                 if was_current:
                     changed = await db.mark_node_offline(node_id)
                     if changed:
-                        await db.record_event(node_id, "edge_disconnected", "Edge websocket disconnected")
+                        await db.record_event(node_id, "edge_disconnected", "edge WebSocket 已断开")
                         await dashboards.broadcast({"type": "node_update", "node": await db.get_node(node_id)})
 
     _mount_frontend(app, settings.frontend_dist)
@@ -308,8 +327,14 @@ async def _offline_monitor(db: EdgeViewerDB, dashboards: DashboardConnections, o
         await asyncio.sleep(5)
         offline_nodes = await db.mark_stale_nodes_offline(timeout)
         for node_id in offline_nodes:
-            await db.record_event(node_id, "edge_timeout", "Node heartbeat timed out")
+            await db.record_event(node_id, "edge_timeout", "节点心跳超时")
             await dashboards.broadcast({"type": "node_update", "node": await db.get_node(node_id)})
+
+
+async def _dashboard_monitor(dashboards: DashboardConnections) -> None:
+    while True:
+        await asyncio.sleep(10)
+        await dashboards.prune_stale(stale_after_seconds=35)
 
 
 async def _retention_monitor(db: EdgeViewerDB, retention_days: int) -> None:
