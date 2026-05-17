@@ -19,7 +19,12 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const totalGpus = computed(() => nodes.value.reduce((sum, node) => sum + node.gpus.length, 0))
   const busyGpus = computed(() =>
     nodes.value.reduce(
-      (sum, node) => sum + node.gpus.filter((gpu) => gpu.running_process_count > 0 || (gpu.utilization_gpu_percent ?? 0) > 5).length,
+      (sum, node) =>
+        sum +
+        node.gpus.filter((gpu) => {
+          const memoryPercent = gpu.memory_total_mb === 0 ? 0 : (gpu.memory_used_mb / gpu.memory_total_mb) * 100
+          return gpu.compute_process_count > 0 || (gpu.utilization_gpu_percent ?? 0) >= 10 || memoryPercent >= 20
+        }).length,
       0
     )
   )

@@ -1,3 +1,9 @@
+export interface GpuProcessSummary {
+  user: string
+  memory_used_mb: number
+  gpu_utilization_percent: number | null
+}
+
 export interface GpuSnapshot {
   index: number
   uuid: string
@@ -8,6 +14,9 @@ export interface GpuSnapshot {
   temperature_c: number | null
   power_w: number | null
   running_process_count: number
+  compute_process_count: number
+  graphics_process_count: number
+  processes: GpuProcessSummary[]
   updated_at: string
 }
 

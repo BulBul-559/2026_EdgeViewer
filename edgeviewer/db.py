@@ -52,6 +52,9 @@ class EdgeViewerDB:
                     temperature_c INTEGER,
                     power_w REAL,
                     running_process_count INTEGER NOT NULL,
+                    compute_process_count INTEGER NOT NULL DEFAULT 0,
+                    graphics_process_count INTEGER NOT NULL DEFAULT 0,
+                    process_summaries_json TEXT NOT NULL DEFAULT '[]',
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (node_id, gpu_uuid),
                     FOREIGN KEY (node_id) REFERENCES nodes(node_id) ON DELETE CASCADE
@@ -69,6 +72,9 @@ class EdgeViewerDB:
                     temperature_c INTEGER,
                     power_w REAL,
                     running_process_count INTEGER NOT NULL,
+                    compute_process_count INTEGER NOT NULL DEFAULT 0,
+                    graphics_process_count INTEGER NOT NULL DEFAULT 0,
+                    process_summaries_json TEXT NOT NULL DEFAULT '[]',
                     captured_at TEXT NOT NULL,
                     FOREIGN KEY (node_id) REFERENCES nodes(node_id) ON DELETE CASCADE
                 );
@@ -87,7 +93,20 @@ class EdgeViewerDB:
                 );
                 """
             )
+            await self._ensure_column(db, "gpu_latest", "compute_process_count", "INTEGER NOT NULL DEFAULT 0")
+            await self._ensure_column(db, "gpu_latest", "graphics_process_count", "INTEGER NOT NULL DEFAULT 0")
+            await self._ensure_column(db, "gpu_latest", "process_summaries_json", "TEXT NOT NULL DEFAULT '[]'")
+            await self._ensure_column(db, "gpu_snapshots", "compute_process_count", "INTEGER NOT NULL DEFAULT 0")
+            await self._ensure_column(db, "gpu_snapshots", "graphics_process_count", "INTEGER NOT NULL DEFAULT 0")
+            await self._ensure_column(db, "gpu_snapshots", "process_summaries_json", "TEXT NOT NULL DEFAULT '[]'")
             await db.commit()
+
+    @staticmethod
+    async def _ensure_column(db: aiosqlite.Connection, table: str, column: str, definition: str) -> None:
+        cursor = await db.execute(f"PRAGMA table_info({table})")
+        columns = {row[1] for row in await cursor.fetchall()}
+        if column not in columns:
+            await db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
     async def record_event(self, node_id: str | None, event_type: str, message: str | None = None) -> None:
         async with aiosqlite.connect(self.path) as db:
@@ -128,9 +147,10 @@ class EdgeViewerDB:
                     INSERT INTO gpu_latest (
                         node_id, gpu_uuid, gpu_index, name, utilization_gpu_percent,
                         memory_used_mb, memory_total_mb, temperature_c, power_w,
-                        running_process_count, updated_at
+                        running_process_count, compute_process_count, graphics_process_count,
+                        process_summaries_json, updated_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(node_id, gpu_uuid) DO UPDATE SET
                         gpu_index = excluded.gpu_index,
                         name = excluded.name,
@@ -140,6 +160,9 @@ class EdgeViewerDB:
                         temperature_c = excluded.temperature_c,
                         power_w = excluded.power_w,
                         running_process_count = excluded.running_process_count,
+                        compute_process_count = excluded.compute_process_count,
+                        graphics_process_count = excluded.graphics_process_count,
+                        process_summaries_json = excluded.process_summaries_json,
                         updated_at = excluded.updated_at
                     """,
                     (
@@ -153,6 +176,9 @@ class EdgeViewerDB:
                         gpu.temperature_c,
                         gpu.power_w,
                         gpu.running_process_count,
+                        gpu.compute_process_count,
+                        gpu.graphics_process_count,
+                        dumps([process.model_dump() for process in gpu.processes]),
                         now,
                     ),
                 )
@@ -161,9 +187,10 @@ class EdgeViewerDB:
                     INSERT INTO gpu_snapshots (
                         node_id, gpu_uuid, gpu_index, name, utilization_gpu_percent,
                         memory_used_mb, memory_total_mb, temperature_c, power_w,
-                        running_process_count, captured_at
+                        running_process_count, compute_process_count, graphics_process_count,
+                        process_summaries_json, captured_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         heartbeat.node_id,
@@ -176,6 +203,9 @@ class EdgeViewerDB:
                         gpu.temperature_c,
                         gpu.power_w,
                         gpu.running_process_count,
+                        gpu.compute_process_count,
+                        gpu.graphics_process_count,
+                        dumps([process.model_dump() for process in gpu.processes]),
                         now,
                     ),
                 )
@@ -277,6 +307,9 @@ class EdgeViewerDB:
             "temperature_c": row["temperature_c"],
             "power_w": row["power_w"],
             "running_process_count": row["running_process_count"],
+            "compute_process_count": row["compute_process_count"],
+            "graphics_process_count": row["graphics_process_count"],
+            "processes": json.loads(row["process_summaries_json"] or "[]"),
             "updated_at": row[timestamp_key],
         }
 

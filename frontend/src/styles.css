@@ -128,7 +128,8 @@ input {
 .node-title,
 .gpu-top,
 .gpu-meter > div,
-.gpu-facts {
+.gpu-facts,
+.process-row {
   display: flex;
   align-items: center;
 }
@@ -196,7 +197,8 @@ input {
 }
 
 .gpu-meter span,
-.gpu-facts {
+.gpu-facts,
+.process-row {
   color: #aeb5aa;
   font-size: 12px;
 }
@@ -218,6 +220,30 @@ input {
   align-items: center;
   gap: 4px;
   min-height: 22px;
+}
+
+.process-list {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.process-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+}
+
+.process-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.process-row b {
+  color: #dfe4d9;
+  font-weight: 600;
 }
 
 @media (max-width: 760px) {

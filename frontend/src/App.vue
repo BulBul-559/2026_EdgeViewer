@@ -16,17 +16,26 @@ function memoryPercent(gpu: GpuSnapshot) {
 
 function gpuState(gpu: GpuSnapshot) {
   const util = gpu.utilization_gpu_percent ?? 0
-  if (gpu.running_process_count > 0 || util > 5) return '繁忙'
+  const memory = memoryPercent(gpu)
+  if (gpu.compute_process_count > 0 || util >= 10 || memory >= 20) return '计算中'
+  if (gpu.graphics_process_count > 0) return '图形占用'
   return '空闲'
 }
 
 function gpuStateType(gpu: GpuSnapshot) {
-  return gpuState(gpu) === '繁忙' ? 'warning' : 'success'
+  const state = gpuState(gpu)
+  if (state === '计算中') return 'warning'
+  if (state === '图形占用') return 'info'
+  return 'success'
 }
 
 function formatMemory(mb: number) {
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`
   return `${mb} MB`
+}
+
+function formatProcessUtil(value: number | null) {
+  return value === null ? '-' : `${value}%`
 }
 
 onMounted(async () => {
@@ -43,7 +52,7 @@ onMounted(async () => {
           <n-icon :component="Activity" size="26" />
           <div>
             <h1>EdgeViewer</h1>
-            <p>{{ store.onlineNodes }} 台节点在线 · {{ store.busyGpus }}/{{ store.totalGpus }} 张 GPU 繁忙</p>
+            <p>{{ store.onlineNodes }} 台节点在线 · {{ store.busyGpus }}/{{ store.totalGpus }} 张 GPU 计算中</p>
           </div>
         </div>
 
@@ -81,7 +90,7 @@ onMounted(async () => {
           <strong>{{ store.totalGpus }}</strong>
         </div>
         <div class="metric">
-          <span>繁忙</span>
+          <span>计算中</span>
           <strong>{{ store.busyGpus }}</strong>
         </div>
         <div class="metric">
@@ -159,7 +168,15 @@ onMounted(async () => {
                     <n-icon :component="Zap" />
                     {{ gpu.power_w ?? '-' }} W
                   </span>
-                  <span>{{ gpu.running_process_count }} 进程</span>
+                  <span>{{ gpu.compute_process_count }} 计算 · {{ gpu.graphics_process_count }} 图形</span>
+                </div>
+
+                <div v-if="gpu.processes.length > 0" class="process-list">
+                  <div v-for="process in gpu.processes" :key="process.user" class="process-row">
+                    <span>{{ process.user }}</span>
+                    <b>{{ formatMemory(process.memory_used_mb) }}</b>
+                    <b>{{ formatProcessUtil(process.gpu_utilization_percent) }}</b>
+                  </div>
                 </div>
               </div>
             </n-gi>

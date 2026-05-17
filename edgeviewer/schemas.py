@@ -16,6 +16,15 @@ class GpuStatus(BaseModel):
     temperature_c: int | None = None
     power_w: float | None = None
     running_process_count: int = Field(default=0, ge=0)
+    compute_process_count: int = Field(default=0, ge=0)
+    graphics_process_count: int = Field(default=0, ge=0)
+    processes: list["GpuProcessSummary"] = Field(default_factory=list)
+
+
+class GpuProcessSummary(BaseModel):
+    user: str
+    memory_used_mb: int = Field(ge=0)
+    gpu_utilization_percent: int | None = Field(default=None, ge=0, le=100)
 
 
 class NodeRegistration(BaseModel):
