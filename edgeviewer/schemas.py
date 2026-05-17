@@ -47,6 +47,13 @@ class EdgeHeartbeatMessage(BaseModel):
     gpus: list[GpuStatus]
 
 
+class EdgeKeepaliveMessage(BaseModel):
+    type: Literal["keepalive"]
+    node_id: str
+    node_time: datetime
+    gpu_count: int = Field(ge=0)
+
+
 class GpuSnapshot(GpuStatus):
     updated_at: datetime
 
@@ -69,4 +76,47 @@ class NodesResponse(BaseModel):
 
 class HistoryResponse(BaseModel):
     node_id: str
+    granularity: str | None = None
     snapshots: list[GpuSnapshot]
+
+
+class NodeEvent(BaseModel):
+    id: int
+    node_id: str | None
+    event_type: str
+    message: str | None
+    created_at: datetime
+
+
+class NodeEventsResponse(BaseModel):
+    events: list[NodeEvent]
+
+
+class CenterModeMessage(BaseModel):
+    type: Literal["set_mode"]
+    mode: Literal["active", "idle"]
+
+
+class CenterHistoryRequest(BaseModel):
+    type: Literal["history_request"]
+    request_id: str
+    node_id: str
+    granularity: Literal["1min", "10min", "30min", "1h", "full"]
+    since: datetime | None = None
+    until: datetime | None = None
+    limit: int = Field(default=200000, ge=1, le=200000)
+
+
+class EdgeHistoryResponse(BaseModel):
+    type: Literal["history_response"]
+    request_id: str
+    node_id: str
+    granularity: str
+    snapshots: list[GpuSnapshot]
+
+
+class EdgeHistoryError(BaseModel):
+    type: Literal["history_error"]
+    request_id: str
+    node_id: str
+    message: str

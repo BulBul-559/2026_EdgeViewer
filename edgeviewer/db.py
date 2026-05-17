@@ -6,7 +6,7 @@ from pathlib import Path
 
 import aiosqlite
 
-from edgeviewer.schemas import EdgeHeartbeatMessage, NodeRegistration
+from edgeviewer.schemas import EdgeHeartbeatMessage, EdgeKeepaliveMessage, NodeRegistration
 
 
 def utc_now() -> datetime:
@@ -211,6 +211,14 @@ class EdgeViewerDB:
                 )
             await db.commit()
 
+    async def ingest_keepalive(self, keepalive: EdgeKeepaliveMessage) -> None:
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                "UPDATE nodes SET last_seen = ?, online = 1, gpu_count = ? WHERE node_id = ?",
+                (utc_now().isoformat(), keepalive.gpu_count, keepalive.node_id),
+            )
+            await db.commit()
+
     async def mark_node_offline(self, node_id: str) -> bool:
         async with aiosqlite.connect(self.path) as db:
             cursor = await db.execute("SELECT online FROM nodes WHERE node_id = ?", (node_id,))
@@ -294,6 +302,37 @@ class EdgeViewerDB:
             )
             rows = await cursor.fetchall()
         return [self._gpu_row_to_dict(row, "captured_at") for row in rows]
+
+    async def get_events(self, node_id: str | None = None, limit: int = 200) -> list[dict]:
+        params: list[object] = []
+        where = ""
+        if node_id:
+            where = "WHERE node_id = ?"
+            params.append(node_id)
+        params.append(limit)
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                f"""
+                SELECT id, node_id, event_type, message, created_at
+                FROM node_events
+                {where}
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                params,
+            )
+            rows = await cursor.fetchall()
+        return [
+            {
+                "id": row["id"],
+                "node_id": row["node_id"],
+                "event_type": row["event_type"],
+                "message": row["message"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
 
     @staticmethod
     def _gpu_row_to_dict(row: aiosqlite.Row, timestamp_key: str) -> dict:
