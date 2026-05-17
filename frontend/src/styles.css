@@ -1,0 +1,258 @@
+:root {
+  color: #edf0ea;
+  background: #171817;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    linear-gradient(180deg, rgba(32, 34, 30, 0.98), rgba(23, 24, 23, 1) 280px),
+    #171817;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.app-shell {
+  width: min(1440px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding: 24px 0 40px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 64px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand h1,
+.node-title h2 {
+  margin: 0;
+  letter-spacing: 0;
+}
+
+.brand h1 {
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.brand p,
+.node-title p {
+  margin: 4px 0 0;
+  color: #abb3a7;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.token-input {
+  width: 230px;
+}
+
+.error-band {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid rgba(224, 95, 95, 0.4);
+  border-radius: 8px;
+  background: rgba(117, 34, 34, 0.32);
+  color: #ffb8b8;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.metric {
+  min-height: 76px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  background: #22241f;
+}
+
+.metric span {
+  display: block;
+  color: #aeb5aa;
+  font-size: 13px;
+}
+
+.metric strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.node-list {
+  display: grid;
+  gap: 16px;
+}
+
+.node-card {
+  background: #20221f;
+}
+
+.node-header,
+.node-title,
+.gpu-top,
+.gpu-meter > div,
+.gpu-facts {
+  display: flex;
+  align-items: center;
+}
+
+.node-header {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.node-title {
+  gap: 10px;
+  min-width: 0;
+}
+
+.node-title h2 {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.node-title p {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.gpu-tile {
+  display: grid;
+  gap: 14px;
+  min-height: 214px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  background: #181a18;
+}
+
+.gpu-top {
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gpu-top strong,
+.gpu-top span {
+  display: block;
+}
+
+.gpu-top strong {
+  font-size: 15px;
+}
+
+.gpu-top span {
+  margin-top: 4px;
+  color: #aeb5aa;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gpu-meter {
+  display: grid;
+  gap: 8px;
+}
+
+.gpu-meter > div {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gpu-meter span,
+.gpu-facts {
+  color: #aeb5aa;
+  font-size: 12px;
+}
+
+.gpu-meter b {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.gpu-facts {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gpu-facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    width: min(100vw - 20px, 720px);
+    padding-top: 14px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .toolbar {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .token-input {
+    flex: 1;
+    min-width: 190px;
+  }
+
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .node-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 430px) {
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
