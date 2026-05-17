@@ -336,6 +336,28 @@ input {
   background-size: 100% 36px, 80px 100%;
 }
 
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: #aeb5aa;
+  font-size: 12px;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chart-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
 @media (max-width: 760px) {
   .app-shell {
     width: min(100vw - 20px, 720px);

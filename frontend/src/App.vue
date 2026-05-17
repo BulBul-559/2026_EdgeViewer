@@ -24,6 +24,11 @@ const store = useDashboardStore()
 
 const lastMessage = computed(() => (store.lastMessageAt ? new Date(store.lastMessageAt).toLocaleTimeString() : '暂无数据'))
 const nodeOptions = computed(() => store.nodes.map((node) => ({ label: node.node_name, value: node.node_id })))
+const selectedHistoryNode = computed(() => store.nodes.find((node) => node.node_id === store.selectedHistoryNodeId) ?? store.nodes[0])
+const gpuOptions = computed(() => [
+  { label: '全部 GPU', value: 'all' },
+  ...(selectedHistoryNode.value?.gpus ?? []).map((gpu) => ({ label: `GPU ${gpu.index}`, value: gpu.uuid }))
+])
 const granularityOptions = [
   { label: '1 分钟', value: '1min' },
   { label: '10 分钟', value: '10min' },
@@ -37,6 +42,7 @@ const historyMetrics = [
   { key: 'power', label: '功耗', unit: 'W' },
   { key: 'temperature', label: '温度', unit: '°C' }
 ]
+const chartColors = ['#48c78e', '#f2b84b', '#6aa9ff', '#e36d6d', '#9f8cff', '#4cc9c0', '#d68adf', '#9ac75f']
 
 function memoryPercent(gpu: GpuSnapshot) {
   if (gpu.memory_total_mb === 0) return 0
@@ -90,48 +96,91 @@ function metricValue(snapshot: GpuSnapshot, key: string) {
   return null
 }
 
-function chartData(metricKey: string) {
-  const groups = new Map<string, { time: number; sum: number; count: number }>()
-  for (const snapshot of store.historySnapshots) {
-    const value = metricValue(snapshot, metricKey)
-    if (value === null || value === undefined) continue
-    const key = snapshot.updated_at
-    const group = groups.get(key) ?? { time: new Date(snapshot.updated_at).getTime(), sum: 0, count: 0 }
-    group.sum += value
-    group.count += 1
-    groups.set(key, group)
-  }
-  return [...groups.values()]
-    .filter((group) => group.count > 0)
-    .sort((a, b) => a.time - b.time)
-    .map((group) => ({ time: group.time, value: group.sum / group.count }))
+interface ChartPoint {
+  time: number
+  value: number
 }
 
-function chartPath(metric: { key: string; max?: number }) {
-  const data = chartData(metric.key)
-  if (data.length === 0) return ''
+interface ChartSeries {
+  key: string
+  label: string
+  color: string
+  index: number
+  points: ChartPoint[]
+}
+
+function chartSeries(metricKey: string): ChartSeries[] {
+  const groups = new Map<string, ChartSeries>()
+  for (const snapshot of store.historySnapshots) {
+    if (store.selectedHistoryGpu !== 'all' && snapshot.uuid !== store.selectedHistoryGpu) continue
+    const value = metricValue(snapshot, metricKey)
+    if (value === null || value === undefined) continue
+    const series = groups.get(snapshot.uuid) ?? {
+      key: snapshot.uuid,
+      label: `GPU ${snapshot.index}`,
+      color: chartColors[snapshot.index % chartColors.length],
+      index: snapshot.index,
+      points: []
+    }
+    series.points.push({
+      time: new Date(snapshot.updated_at).getTime(),
+      value
+    })
+    groups.set(snapshot.uuid, series)
+  }
+  return [...groups.values()]
+    .map((series) => ({
+      ...series,
+      points: series.points.sort((a, b) => a.time - b.time)
+    }))
+    .sort((a, b) => a.index - b.index)
+}
+
+function chartBounds(metric: { key: string; max?: number }) {
+  const points = chartSeries(metric.key).flatMap((series) => series.points)
+  if (points.length === 0) return null
+  const values = points.map((point) => point.value)
+  return {
+    minTime: Math.min(...points.map((point) => point.time)),
+    maxTime: Math.max(...points.map((point) => point.time)),
+    maxValue: metric.max ?? Math.max(...values, 1)
+  }
+}
+
+function chartPath(metric: { key: string; max?: number }, series: ChartSeries) {
+  if (series.points.length === 0) return ''
+  const bounds = chartBounds(metric)
+  if (!bounds) return ''
   const width = 640
   const height = 150
   const pad = 18
-  const values = data.map((point) => point.value)
-  const maxValue = metric.max ?? Math.max(...values, 1)
-  const minTime = data[0].time
-  const maxTime = data[data.length - 1].time
-  const span = Math.max(maxTime - minTime, 1)
-  return data
+  const span = Math.max(bounds.maxTime - bounds.minTime, 1)
+  return series.points
     .map((point) => {
-      const x = pad + ((point.time - minTime) / span) * (width - pad * 2)
-      const y = height - pad - (point.value / maxValue) * (height - pad * 2)
+      const x = pad + ((point.time - bounds.minTime) / span) * (width - pad * 2)
+      const y = height - pad - (point.value / bounds.maxValue) * (height - pad * 2)
       return `${x.toFixed(1)},${y.toFixed(1)}`
     })
     .join(' ')
 }
 
 function latestMetric(metric: { key: string; unit: string }) {
-  const data = chartData(metric.key)
-  const value = data.at(-1)?.value
-  if (value === undefined) return '-'
+  const snapshots = store.historySnapshots.filter(
+    (snapshot) => store.selectedHistoryGpu === 'all' || snapshot.uuid === store.selectedHistoryGpu
+  )
+  const latestTime = snapshots.map((snapshot) => snapshot.updated_at).sort().at(-1)
+  if (!latestTime) return '-'
+  const values = snapshots
+    .filter((snapshot) => snapshot.updated_at === latestTime)
+    .map((snapshot) => metricValue(snapshot, metric.key))
+    .filter((value): value is number => value !== null && value !== undefined)
+  if (values.length === 0) return '-'
+  const value = values.reduce((sum, item) => sum + item, 0) / values.length
   return `${value.toFixed(metric.unit === '%' ? 0 : 1)} ${metric.unit}`
+}
+
+function chartSeriesCount(metricKey: string) {
+  return chartSeries(metricKey).length
 }
 
 onMounted(async () => {
@@ -303,6 +352,7 @@ onMounted(async () => {
         <n-tab-pane name="history" tab="历史曲线">
           <section class="panel-tools history-tools">
             <n-select v-model:value="store.selectedHistoryNodeId" class="selector" :options="nodeOptions" placeholder="选择节点" />
+            <n-select v-model:value="store.selectedHistoryGpu" class="selector" :options="gpuOptions" />
             <n-select v-model:value="store.historyGranularity" class="selector" :options="granularityOptions" />
             <n-button type="primary" :loading="store.historyLoading" @click="store.loadHistory">同步历史</n-button>
           </section>
@@ -317,8 +367,21 @@ onMounted(async () => {
                 <strong>{{ latestMetric(metric) }}</strong>
               </div>
               <svg viewBox="0 0 640 150" preserveAspectRatio="none" class="history-chart">
-                <polyline :points="chartPath(metric)" fill="none" stroke="#48c78e" stroke-width="3" />
+                <polyline
+                  v-for="series in chartSeries(metric.key)"
+                  :key="series.key"
+                  :points="chartPath(metric, series)"
+                  fill="none"
+                  :stroke="series.color"
+                  stroke-width="3"
+                />
               </svg>
+              <div v-if="chartSeriesCount(metric.key) > 1" class="chart-legend">
+                <span v-for="series in chartSeries(metric.key)" :key="series.key">
+                  <i :style="{ background: series.color }" />
+                  {{ series.label }}
+                </span>
+              </div>
             </div>
           </section>
         </n-tab-pane>

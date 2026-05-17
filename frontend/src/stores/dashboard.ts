@@ -19,6 +19,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const historyError = ref<string | null>(null)
   const historyGranularity = ref('1min')
   const selectedHistoryNodeId = ref<string | null>(null)
+  const selectedHistoryGpu = ref('all')
   let ws: WebSocket | null = null
   let reconnectTimer: number | null = null
   let heartbeatTimer: number | null = null
@@ -170,6 +171,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     historyError,
     historyGranularity,
     selectedHistoryNodeId,
+    selectedHistoryGpu,
     onlineNodes,
     totalGpus,
     busyGpus,
