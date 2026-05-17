@@ -1,10 +1,12 @@
 .venv/
 __pycache__/
 .pytest_cache/
+.playwright-cli/
 .ruff_cache/
 *.pyc
 *.egg-info/
 data/
+logs/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
